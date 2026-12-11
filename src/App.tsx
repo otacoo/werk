@@ -388,7 +388,7 @@ export default function App() {
           <WebUI go={setTab} active={shownTab === "webui"} />
         </div>
         <div className="h-full min-h-0" style={{ display: shownTab === "run" ? undefined : "none" }}>
-          <Run go={setTab} />
+          <Run go={setTab} active={shownTab === "run"} />
         </div>
         <div className="h-full min-h-0" style={{ display: shownTab === "dashboard" ? undefined : "none" }}>
           <Dashboard go={setTab} />

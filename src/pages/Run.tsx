@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
@@ -108,7 +108,7 @@ const LAUNCH_TABS: { id: LaunchTab; label: string }[] = [
 
 
 
-export default function Run({ go }: { go: (t: Tab) => void }) {
+export default function Run({ go, active = true }: { go: (t: Tab) => void; active?: boolean }) {
   // A role path that names a provider favorite is an external (mixed) role.
   const providerOf = (path: string | null | undefined) =>
     path
@@ -157,10 +157,13 @@ export default function Run({ go }: { go: (t: Tab) => void }) {
     flashTimer.current = window.setTimeout(() => setPresetFlash(null), 1500);
   };
 
-  const refreshModels = () =>
-    call(commands.listInstalledModels())
-      .then(setModels)
-      .catch((e) => setError(String(e)));
+  const refreshModels = useCallback(
+    () =>
+      call(commands.listInstalledModels())
+        .then(setModels)
+        .catch((e) => setError(String(e))),
+    [],
+  );
   const refreshStatus = () =>
     call(commands.getServerStatus())
       .then(setStatus)
@@ -187,6 +190,19 @@ export default function Run({ go }: { go: (t: Tab) => void }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Refresh models list.
+  useEffect(() => {
+    if (active) refreshModels();
+  }, [active, refreshModels]);
+
+  // Files copied into a model folder while the window was in the background.
+  useEffect(() => {
+    if (!active) return;
+    const onFocus = () => refreshModels();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [active, refreshModels]);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
