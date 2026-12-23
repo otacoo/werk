@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The Run tab's model picker picks up newly downloaded or added models without a restart
+
 ## 2026-10-17 – v0.8.8
 
 - **Skills:** each skill row has an X to delete it, and the list refreshes when you return to the app
