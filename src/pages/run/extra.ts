@@ -12,6 +12,8 @@ export function splitExtra(extra: { [key: string]: string } | undefined): {
   const rows: ExtraRow[] = [];
   let raw = "";
   for (const [k, v] of Object.entries(extra ?? {})) {
+    // Legacy `ot` rows used an unsupported flag and values llama.cpp rejects.
+    if (k === "ot") continue;
     if (k === "fit" || k === "tools" || k === "no-chat-template") continue;
     if (k === "__raw__") {
       raw = v;

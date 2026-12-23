@@ -4313,6 +4313,8 @@ pub async fn set_role_draft(
         "draft-dspark",
         "draft-eagle3",
         "draft-dflash",
+        "draft-dflash2",
+        "draft-lilicorr",
     ];
     let draft = draft_model
         .map(|p| p.trim().replace(['\r', '\n'], ""))

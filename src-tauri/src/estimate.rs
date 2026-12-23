@@ -9,7 +9,7 @@ use crate::models::{hybrid_kv_arch_divisor, ModelMetadata};
 fn cache_bytes_per_element(cache_type: &str) -> u64 {
     match cache_type.to_lowercase().as_str() {
         "f32" => 4,
-        "q8_0" | "q4_0" | "q4_1" | "iq4_nl" | "q5_0" | "q5_1" => 1,
+        "f8_e4m3" | "q8_0" | "q4_0" | "q4_1" | "iq4_nl" | "q5_0" | "q5_1" => 1,
         _ => 2, // f16, bf16, and anything unknown
     }
 }
@@ -658,6 +658,15 @@ mod tests {
         let a = estimate_memory(&meta(), 4000, 4096, "f16", "f16", -1, true, 24000, 64000);
         let b = estimate_memory(&meta(), 4000, 8192, "f16", "f16", -1, true, 24000, 64000);
         assert_eq!(b.kv_cache_mb, a.kv_cache_mb * 2);
+    }
+
+    #[test]
+    fn fp8_kv_cache_counts_one_byte() {
+        let f8 = estimate_memory(&meta(), 4000, 4096, "f8_e4m3", "f8_e4m3", -1, true, 24000, 64000);
+        let q8 = estimate_memory(&meta(), 4000, 4096, "q8_0", "q8_0", -1, true, 24000, 64000);
+        let f16 = estimate_memory(&meta(), 4000, 4096, "f16", "f16", -1, true, 24000, 64000);
+        assert_eq!(f8.kv_cache_mb, q8.kv_cache_mb);
+        assert!(f8.kv_cache_mb < f16.kv_cache_mb);
     }
 
     #[test]

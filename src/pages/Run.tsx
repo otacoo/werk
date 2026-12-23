@@ -26,6 +26,7 @@ import type {
 } from "../bindings";
 import { call } from "../utils/ipc";
 import { formatSize } from "../utils/format";
+import { t } from "../utils/i18n";
 import { subscribeConfigChanged } from "../utils/appSettings";
 import { subscribeServerStatus } from "../utils/serverStatus";
 import { CommandCard, EstimateCard, LogCard } from "./run/cards";
@@ -69,7 +70,7 @@ export const DEFAULT_CONFIG: ServerConfig = {
 /// Built-in tuning used until the user saves anything: llama.cpp's own
 /// defaults plus log verbosity 3; 0 batch sizes mean "let the server decide".
 
-const CACHE_TYPES = ["f16", "bf16", "f32", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl"];
+const CACHE_TYPES = ["f16", "bf16", "f32", "f8_e4m3", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl"];
 
 /// Tuning knobs per ngram speculation mode; all default to the server's own.
 const NGRAM_FIELDS: Record<string, { label: string; flag: string; hint: string; placeholder: string }[]> = {
@@ -644,7 +645,7 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                   title="How many layers of this role's model run on the GPU; the rest stay on the CPU. Empty = auto, -1 = all layers, 0 = CPU only."
                 >
                   <span>
-                    GPU <span className="font-mono text-[0.625rem] opacity-60">(--ngl)</span>
+                    GPU <span className="font-mono text-[0.625rem] opacity-60">(--n-gpu-layers)</span>
                   </span>
                   <input
                     type="number"
@@ -660,14 +661,14 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                   <>
                     <label
                       className="flex items-center gap-1.5 text-[0.6875rem] text-faint"
-                      title="Max draft tokens (--spec-draft-n-max, default 16)."
+                      title="Max draft tokens (--spec-draft-n-max, default 3)."
                     >
                       <span>Draft N</span>
                       <input
                         type="number"
                         min={1}
                         max={256}
-                        placeholder="16"
+                        placeholder="3"
                         className="input w-14 py-0.5 px-1.5 text-[0.6875rem]"
                         value={params?.draft_n_max ?? ""}
                         onChange={(e) => draftFields({ draft_n_max: numDraft(e.target.value, 1, 256) })}
@@ -690,7 +691,7 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                     </label>
                     <label
                       className="flex items-center gap-1.5 text-[0.6875rem] text-faint"
-                      title="Min probability for greedy drafts (--spec-draft-p-min, default 0.75)."
+                      title="Min probability for greedy drafts (--spec-draft-p-min, default 0)."
                     >
                       <span>P min</span>
                       <input
@@ -698,7 +699,7 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                         min={0}
                         max={1}
                         step={0.01}
-                        placeholder="0.75"
+                        placeholder="0.00"
                         className="input w-16 py-0.5 px-1.5 text-[0.6875rem]"
                         value={params?.draft_p_min ?? ""}
                         onChange={(e) => draftFields({ draft_p_min: numProb(e.target.value) })}
@@ -1393,6 +1394,50 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                 />
               </Field>
             </div>
+            <div className="grid grid-cols-2 gap-3 mt-3">
+              <Field
+                label={t("Disk prompt cache")}
+                flag="--cache-disk"
+                hint={t(
+                  "Directory for prompts evicted from the RAM cache, kept across restarts (experimental; needs the RAM prompt cache and an existing directory).",
+                )}
+              >
+                <input
+                  className="input w-full py-1 px-2 text-xs font-mono"
+                  placeholder={t("disabled")}
+                  value={extraValue("cache-disk")}
+                  onChange={(e) => setExtraField("cache-disk", e.target.value)}
+                />
+              </Field>
+              <Field
+                label={t("Disk cache limit")}
+                flag="--cache-disk-max-size"
+                hint={t("Maximum disk prompt cache size in MiB; -1 = no limit.")}
+              >
+                <input
+                  type="number"
+                  min={-1}
+                  placeholder="-1"
+                  className="input w-full py-1 px-2 text-xs"
+                  value={extraValue("cache-disk-max-size")}
+                  onChange={(e) => setExtraField("cache-disk-max-size", e.target.value)}
+                />
+              </Field>
+              <Field
+                label={t("Disk cache min tokens")}
+                flag="--cache-disk-min-tokens"
+                hint={t("Shortest prompt saved to the disk cache, in tokens (default 1024).")}
+              >
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="1024"
+                  className="input w-full py-1 px-2 text-xs"
+                  value={extraValue("cache-disk-min-tokens")}
+                  onChange={(e) => setExtraField("cache-disk-min-tokens", e.target.value)}
+                />
+              </Field>
+            </div>
             <div className="mt-4 space-y-3">
               <Toggle
                 label="KV cache offload"
@@ -1430,7 +1475,7 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
           <Group title="GPU">
             <div className="grid grid-cols-2 gap-3">
               {!routerMode && (
-                <Field label="GPU layers" flag="--ngl" hint="-1 = all layers on GPU, 0 = CPU only. Only applies while Fit is off.">
+                <Field label="GPU layers" flag="--n-gpu-layers" hint="-1 = all layers on GPU, 0 = CPU only. Only applies while Fit is off.">
                   <input
                     type="number"
                     min={-1}
@@ -1440,7 +1485,7 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                   />
                 </Field>
               )}
-              <Field label="Flash attention" flag="--fa" hint="Kernel attention path; auto lets the build decide.">
+              <Field label="Flash attention" flag="--flash-attn" hint="Kernel attention path; auto lets the build decide.">
                 <select
                   className="input w-full py-1 px-2 text-xs"
                   value={config.flash_attn ?? "auto"}
@@ -1463,19 +1508,13 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                   <option value="tensor">Tensor</option>
                 </select>
               </Field>
-              <Field label="Offload tensors" flag="--ot" hint="Restrict which tensors go to the GPU; default offloads all.">
-                <select
-                  className="input w-full py-1 px-2 text-xs"
-                  value={extraValue("ot")}
-                  onChange={(e) => setExtraField("ot", e.target.value)}
-                >
-                  <option value="">Default</option>
-                  <option value="none">None</option>
-                  <option value="ffn_up_cpu">ffn_up_cpu</option>
-                  <option value="ffn_cpu">ffn_cpu</option>
-                  <option value="exps_cpu">exps_cpu (MoE)</option>
-                  <option value="attn_cpu">attn_cpu</option>
-                </select>
+              <Field label="Offload tensors" flag="--override-tensor" hint="Force tensor buffer types by pattern=type pairs, e.g. exps=CPU; comma-separated.">
+                <input
+                  className="input w-full py-1 px-2 text-xs font-mono"
+                  placeholder="exps=CPU"
+                  value={extraValue("override-tensor")}
+                  onChange={(e) => setExtraField("override-tensor", e.target.value)}
+                />
               </Field>
               <Field
                 label="Fit min context"
@@ -1499,7 +1538,7 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                 hint={
                   routerMode
                     ? "By default, llama.cpp auto sizes each router child to fit (weights + context) in VRAM. Per-role GPU-layer overrides still win if set."
-                    : "By default, llama.cpp auto sizes GPU layers to fit (weights + context) in VRAM. GPU layers (--ngl) value is ignored if this is on."
+                    : "By default, llama.cpp auto sizes GPU layers to fit (weights + context) in VRAM. GPU layers (--n-gpu-layers) value is ignored if this is on."
                 }
                 checked={fitOn}
                 onChange={setFitOn}
@@ -1559,8 +1598,47 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                   onChange={(e) => setExtraField("n-cpu-ffn", e.target.value)}
                 />
               </Field>
+              <Field
+                label={t("MoE cache")}
+                flag="--moe-cache-mib"
+                hint={t("GPU cache in MiB for MoE experts kept on the CPU; 0 = disabled (default).")}
+              >
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  className="input w-full py-1 px-2 text-xs"
+                  value={extraValue("moe-cache-mib")}
+                  onChange={(e) => setExtraField("moe-cache-mib", e.target.value)}
+                />
+              </Field>
+              <Field
+                label={t("MoE cache CPU share")}
+                flag="--moe-cache-cpu-share"
+                hint={t("Share of MoE cache misses computed on CPU instead of uploaded, 0 to 1 (default 0).")}
+              >
+                <input
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  placeholder="0.00"
+                  className="input w-full py-1 px-2 text-xs"
+                  value={extraValue("moe-cache-cpu-share")}
+                  onChange={(e) => setExtraField("moe-cache-cpu-share", e.target.value)}
+                />
+              </Field>
             </div>
             <div className="mt-4 space-y-3">
+              <Toggle
+                label={t("Fit MoE cache")}
+                flag="--moe-cache-fit"
+                hint={t(
+                  "Auto-pick unset MoE cache, load, batch and thread settings from free memory and CPUs.",
+                )}
+                checked={hasExtra("moe-cache-fit")}
+                onChange={(v) => setExtraFlag("moe-cache-fit", v)}
+              />
               <Toggle
                 label="CPU MoE"
                 flag="--cpu-moe"
@@ -1677,7 +1755,7 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
               <Field
                 label="Sleep after idle"
                 flag="--sleep-idle-seconds"
-                hint="Seconds of idleness before the server unloads; empty = never (default -1)."
+                hint="Seconds of idleness before the server sleeps; empty = never (default -1)."
               >
                 <input
                   type="number"
@@ -1727,24 +1805,45 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                   hint={
                     webuiProfile
                       ? "Required by the WebUI profile."
-                      : "Serve llama.cpp's built-in web interface."
+                      : t("Serve llama.cpp's built-in Llama Chat web app.")
                   }
                   checked={webuiProfile ? true : !hasExtra("no-webui")}
                   disabled={webuiProfile}
                   onChange={(v) => {
                     setExtraFlag("no-webui", !v);
                     // The MCP proxy only exists for the Web UI.
-                    if (!v) setExtraFlag("webui-mcp-proxy", false);
+                    if (!v) {
+                      setExtraFlag("webui-mcp-proxy", false);
+                      setExtraFlag("ui-mcp-proxy-allow-private-urls", false);
+                    }
                   }}
                 />
                 {!hasExtra("no-webui") && (
-                  <Toggle
-                    label="WebUI MCP proxy"
-                    flag="--webui-mcp-proxy"
-                    hint="Enable the experimental MCP CORS proxy."
-                    checked={hasExtra("webui-mcp-proxy")}
-                    onChange={(v) => setExtraFlag("webui-mcp-proxy", v)}
-                  />
+                  <>
+                    <Toggle
+                      label="WebUI MCP proxy"
+                      flag="--webui-mcp-proxy"
+                      hint={t(
+                        "Let Llama Chat reach public MCP servers without CORS headers; local and private addresses stay blocked unless allowed below.",
+                      )}
+                      checked={hasExtra("webui-mcp-proxy")}
+                      onChange={(v) => {
+                        setExtraFlag("webui-mcp-proxy", v);
+                        if (!v) setExtraFlag("ui-mcp-proxy-allow-private-urls", false);
+                      }}
+                    />
+                    {hasExtra("webui-mcp-proxy") && (
+                      <Toggle
+                        label={t("Allow private MCP URLs")}
+                        flag="--ui-mcp-proxy-allow-private-urls"
+                        hint={t(
+                          "Let the MCP proxy reach local or private addresses; anyone who can reach the proxy can then reach your local network.",
+                        )}
+                        checked={hasExtra("ui-mcp-proxy-allow-private-urls")}
+                        onChange={(v) => setExtraFlag("ui-mcp-proxy-allow-private-urls", v)}
+                      />
+                    )}
+                  </>
                 )}
               </>
             )}
@@ -1754,6 +1853,22 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
               hint="Warm up the model on startup."
               checked={!hasExtra("no-warmup")}
               onChange={(v) => setExtraFlag("no-warmup", !v)}
+            />
+            <Toggle
+              label={t("Allow unauthenticated tools")}
+              flag="--allow-unauthenticated-tools"
+              hint={t(
+                "Allow server tools, MCP servers, or the MCP proxy on a non-loopback host without an API key. Trusted networks only.",
+              )}
+              checked={hasExtra("allow-unauthenticated-tools")}
+              onChange={(v) => setExtraFlag("allow-unauthenticated-tools", v)}
+            />
+            <Toggle
+              label={t("Allow private media URLs")}
+              flag="--media-allow-private-urls"
+              hint={t("Allow image and video URLs that point to local or private network addresses.")}
+              checked={hasExtra("media-allow-private-urls")}
+              onChange={(v) => setExtraFlag("media-allow-private-urls", v)}
             />
           </div>
         </div>
@@ -1936,6 +2051,20 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                 hint="Prefill the assistant's response when the last message is from the assistant."
                 checked={!hasExtra("no-prefill-assistant")}
                 onChange={(v) => setExtraFlag("no-prefill-assistant", !v)}
+              />
+              <Toggle
+                label={t("Prompt hints")}
+                flag="--prompt-hints"
+                hint={t("Add tool-choice hints to chat prompts (default on).")}
+                checked={extraValue("prompt-hints") !== "off"}
+                onChange={(v) => setExtraField("prompt-hints", v ? "" : "off")}
+              />
+              <Toggle
+                label={t("Input special tokens")}
+                flag="--no-chat-input-special"
+                hint={t("Parse special tokens in user messages for chat completions (experimental).")}
+                checked={!hasExtra("no-chat-input-special")}
+                onChange={(v) => setExtraFlag("no-chat-input-special", !v)}
               />
             </div>
           </Group>
@@ -2152,6 +2281,8 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                   <option value="draft-dspark">draft-dspark</option>
                   <option value="draft-eagle3">draft-eagle3</option>
                   <option value="draft-dflash">draft-dflash</option>
+                  <option value="draft-dflash2">draft-dflash2</option>
+                  <option value="draft-lilicorr">draft-lilicorr</option>
                   <option value="ngram-cache">ngram-cache</option>
                   <option value="ngram-simple">ngram-simple</option>
                   <option value="ngram-map-k">ngram-map-k</option>
@@ -2171,12 +2302,12 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                   onChange={(e) => setExtraField("spec-draft-model", e.target.value)}
                 />
               </Field>
-              <Field label="Draft max tokens" flag="--spec-draft-n-max" hint="Max draft tokens (default 16).">
+              <Field label="Draft max tokens" flag="--spec-draft-n-max" hint="Max draft tokens (default 3).">
                 <input
                   type="number"
                   min={1}
                   className="input w-full py-1 px-2 text-xs"
-                  placeholder="16"
+                  placeholder="3"
                   value={extraValue("spec-draft-n-max")}
                   onChange={(e) => setExtraField("spec-draft-n-max", e.target.value)}
                 />
@@ -2194,7 +2325,7 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
               <Field
                 label="Draft min probability"
                 flag="--spec-draft-p-min"
-                hint="Min probability for greedy drafts (default 0.75)."
+                hint="Min probability for greedy drafts (default 0)."
               >
                 <input
                   type="number"
@@ -2202,9 +2333,42 @@ export default function Run({ go, active = true }: { go: (t: Tab) => void; activ
                   min={0}
                   max={1}
                   className="input w-full py-1 px-2 text-xs"
-                  placeholder="0.75"
+                  placeholder="0.00"
                   value={extraValue("spec-draft-p-min")}
                   onChange={(e) => setExtraField("spec-draft-p-min", e.target.value)}
+                />
+              </Field>
+              <Field
+                label={t("Draft sampling")}
+                flag="--spec-draft-sampling"
+                hint={t(
+                  "How the draft is sampled: greedy takes its argmax; probabilistic samples and verifies by rejection.",
+                )}
+              >
+                <select
+                  className="input w-full py-1 px-2 text-xs"
+                  value={extraValue("spec-draft-sampling")}
+                  onChange={(e) => setExtraField("spec-draft-sampling", e.target.value)}
+                >
+                  <option value="">{t("Greedy (default)")}</option>
+                  <option value="greedy">{t("Greedy")}</option>
+                  <option value="probabilistic">{t("Probabilistic")}</option>
+                </select>
+              </Field>
+              <Field
+                label={t("Draft micro-batch")}
+                flag="--spec-draft-n-ubatch"
+                hint={t(
+                  "Physical maximum batch size of the draft context; empty = same as the micro-batch. Smaller values save VRAM.",
+                )}
+              >
+                <input
+                  type="number"
+                  min={0}
+                  placeholder={t("same as micro-batch")}
+                  className="input w-full py-1 px-2 text-xs"
+                  value={extraValue("spec-draft-n-ubatch")}
+                  onChange={(e) => setExtraField("spec-draft-n-ubatch", e.target.value)}
                 />
               </Field>
             </div>
