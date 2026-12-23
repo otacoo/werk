@@ -1,8 +1,22 @@
 # Changelog
 
-## Unreleased
+## [0.8.9] - 2026-12-23
 
+### Added
+- **Run:** disk prompt cache settings that keep prompts across restarts
+- **Run:** MoE cache settings and Fit MoE cache for experts kept on the CPU
+- **Run:** FP8 (`f8_e4m3`) KV cache precision
+- **Run:** DFlash2 and LiliCorr types, draft sampling mode, and draft micro-batch size for speculative decoding
+- **Run:** Prompt hints and Input special tokens toggles for chat
+- **Run:** toggles to allow unauthenticated tools, private media URLs, and private MCP proxy URLs
+
+### Changed
+- Dropped support for MacOS
+
+### Fixed
 - The Run tab's model picker picks up newly downloaded or added models without a restart
+- **Run:** Offload tensors now accepts `pattern=type` overrides such as `exps=CPU` instead of sending an invalid flag
+- **Run:** launch option labels and draft defaults now match llama.cpp's real flags and defaults
 
 ## 2026-10-17 – v0.8.8
 
@@ -139,20 +153,6 @@
 - `/new` archives the old transcript; overlay runs no longer duplicate in the chat
 - llama-tts retries on the CPU when CUDA fails and reports real errors
 - The overlay window is created at startup (no startup hang)
-
-## [0.8.8] - 2026-10-17
-
-### Added
-
-- 
-
-### Changed
-
-- 
-
-### Fixed
-
-- 
 
 ## [0.7.0] - 2026-10-04
 

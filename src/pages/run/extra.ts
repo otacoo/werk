@@ -5,6 +5,8 @@ export interface ExtraRow {
   value: string;
 }
 
+const normalizeKey = (key: string) => (key === "ot" ? "override-tensor" : key);
+
 export function splitExtra(extra: { [key: string]: string } | undefined): {
   rows: ExtraRow[];
   raw: string;
@@ -32,7 +34,7 @@ export function splitExtra(extra: { [key: string]: string } | undefined): {
 export function mergeExtra(rows: ExtraRow[], raw: string): { [key: string]: string } {
   const extra: { [key: string]: string } = {};
   for (const r of rows) {
-    const key = r.key.trim();
+    const key = normalizeKey(r.key.trim());
     if (key && key !== "fit" && key !== "__raw__" && key !== "tools") extra[key] = r.value;
   }
   if (raw.trim()) extra.__raw__ = raw;
